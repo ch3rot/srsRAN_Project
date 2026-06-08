@@ -106,7 +106,7 @@ e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(srs_du::f1ap_ue_i
                             e2sm_kpm_supported_metric_t{
                                 NO_LABEL, E2_NODE_LEVEL, true, &e2sm_kpm_du_meas_provider_impl::get_prach_cell_count});
 
-  supported_metrics.emplace("MNC.UE_TimingAdvance",
+  supported_metrics.emplace("MNC.UE-TimingAdvance",
                             e2sm_kpm_supported_metric_t{
                                 NO_LABEL, ALL_LEVELS, true, &e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance});
 
@@ -1221,7 +1221,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance(const asn1::e2sm::lab
   }
   if ((label_info_list.size() > 1 or
        (label_info_list.size() == 1 and not label_info_list[0].meas_label.no_label_present))) {
-    logger.debug("Metric: MNC.UE_TimingAdvance supports only NO_LABEL label.");
+    logger.debug("Metric: MNC.UE-TimingAdvance supports only NO_LABEL label.");
     return meas_collected;
   }
 

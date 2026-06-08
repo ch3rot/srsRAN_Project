@@ -1765,7 +1765,7 @@ inline span<const e2sm_kpm_metric_t> get_e2sm_kpm_oran_metrics()
 
   // Custom Timing Advance (TA) metric per UE
   // Represents the mean TA estimated by the scheduler for the UE in microseconds
-  {"MNC.UE_TimingAdvance", NRCellDU, GAUGE, REAL, "us", NO_LABEL, ALL_LEVELS}}};
+  {"MNC.UE-TimingAdvance", NRCellDU, GAUGE, REAL, "us", NO_LABEL, ALL_LEVELS}}};
   // clang-format on
   return metrics;
 }
