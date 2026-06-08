@@ -83,7 +83,7 @@ inline bool is_cell_id_required(const e2sm_kpm_metric_t& metric)
 const size_t NOF_3GPP_TS_28_552_METRICS = 278;
 
 /// Number of E2SM-KPM metrics defined in O-RAN.WG3.E2SM-KPM-R003-v3.00
-const size_t NOF_ORAN_E2SM_KPM_METRICS = 9;
+const size_t NOF_ORAN_E2SM_KPM_METRICS = 10;
 
 // Measurements defined in 3GPP TS 28.552 V18.23.0 (2023-0306)
 inline span<const e2sm_kpm_metric_t> get_e2sm_kpm_28_552_metrics()
@@ -1761,7 +1761,11 @@ inline span<const e2sm_kpm_metric_t> get_e2sm_kpm_oran_metrics()
   // 7.10.9 UL Sounding Reference Signal based Reference Signal Received Power (SRS-RSRP)
   // Description: This measurement provides the average of the UL SRS-RSRP (see TS 38.215 [16])
   //              values measured for UEs in the cell.
-  {"L1M.UL-SRS-RSRP", NRCellDU, DER, REAL, "W", NO_LABEL, E2_NODE_LEVEL | UE_LEVEL}}};
+  {"L1M.UL-SRS-RSRP", NRCellDU, DER, REAL, "W", NO_LABEL, E2_NODE_LEVEL | UE_LEVEL},
+
+  // Custom Timing Advance (TA) metric per UE
+  // Represents the mean TA estimated by the scheduler for the UE in microseconds
+  {"MNC.UE_TimingAdvance", NRCellDU, GAUGE, REAL, "us", NO_LABEL, ALL_LEVELS}}};
   // clang-format on
   return metrics;
 }

@@ -106,6 +106,10 @@ e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(srs_du::f1ap_ue_i
                             e2sm_kpm_supported_metric_t{
                                 NO_LABEL, E2_NODE_LEVEL, true, &e2sm_kpm_du_meas_provider_impl::get_prach_cell_count});
 
+  supported_metrics.emplace("MNC.UE_TimingAdvance",
+                            e2sm_kpm_supported_metric_t{
+                                NO_LABEL, ALL_LEVELS, true, &e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance});
+
   // Check if the supported metrics are matching e2sm_kpm metrics definitions.
   check_e2sm_kpm_metrics_definitions(get_e2sm_kpm_28_552_metrics());
   check_e2sm_kpm_metrics_definitions(get_e2sm_kpm_oran_metrics());
@@ -1203,5 +1207,59 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm
       }
     }
   }
+  return meas_collected;
+}
+
+bool e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance(const asn1::e2sm::label_info_list_l          label_info_list,
+                                                           const std::vector<asn1::e2sm::ue_id_c>&      ues,
+                                                           const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                           std::vector<asn1::e2sm::meas_record_item_c>& items)
+{
+  bool meas_collected = false;
+  if (last_ue_metrics.empty()) {
+    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::real);
+  }
+  if ((label_info_list.size() > 1 or
+       (label_info_list.size() == 1 and not label_info_list[0].meas_label.no_label_present))) {
+    logger.debug("Metric: MNC.UE_TimingAdvance supports only NO_LABEL label.");
+    return meas_collected;
+  }
+
+  if (ues.empty()) {
+    float sum_ta = 0.0f;
+    int count = 0;
+    for (const auto& ue_metric : last_ue_metrics) {
+      if (ue_metric.ta_stats.get_nof_observations() > 0) {
+        sum_ta += ue_metric.ta_stats.get_mean();
+        count++;
+      }
+    }
+    meas_record_item_c meas_record_item;
+    if (count > 0) {
+      meas_record_item.set_real().value = (sum_ta / count) * 1e6;
+    } else {
+      meas_record_item.set_no_value();
+    }
+    items.push_back(meas_record_item);
+    meas_collected = true;
+  }
+
+  for (auto& ue : ues) {
+    gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
+    uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    meas_record_item_c  meas_record_item;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
+      if (last_ue_metrics[ue_idx].ta_stats.get_nof_observations() > 0) {
+        meas_record_item.set_real().value = last_ue_metrics[ue_idx].ta_stats.get_mean() * 1e6;
+      } else {
+        meas_record_item.set_no_value();
+      }
+    } else {
+      meas_record_item.set_no_value();
+    }
+    items.push_back(meas_record_item);
+    meas_collected = true;
+  }
+
   return meas_collected;
 }

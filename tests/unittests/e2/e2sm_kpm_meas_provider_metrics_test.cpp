@@ -103,6 +103,7 @@ static scheduler_cell_metrics generate_non_zero_sched_metrics()
   ue_metrics.pusch_snr_db        = 10;
   for (auto i = 0; i < 10; i++) {
     ue_metrics.cqi_stats.update(i);
+    ue_metrics.ta_stats.update(2e-6f * (i + 1));
   }
   sched_metric.ue_metrics.push_back(ue_metrics);
 
