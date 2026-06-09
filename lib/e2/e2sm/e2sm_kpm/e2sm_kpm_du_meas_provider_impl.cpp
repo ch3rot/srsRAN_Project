@@ -342,16 +342,41 @@ bool e2sm_kpm_du_meas_provider_impl::get_cqi(const asn1::e2sm::label_info_list_l
 {
   bool meas_collected = false;
   if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    if (ues.empty()) {
+      return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    }
+    for (size_t i = 0; i < ues.size(); ++i) {
+      meas_record_item_c meas_record_item;
+      meas_record_item.set_no_value();
+      items.push_back(meas_record_item);
+    }
+    return true;
   }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
 
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = ue_metrics.cqi_stats.get_nof_observations() > 0
-                                       ? static_cast<uint64_t>(std::round(ue_metrics.cqi_stats.get_mean()))
-                                       : 0;
-  items.push_back(meas_record_item);
-  meas_collected = true;
+  if (ues.empty()) {
+    scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
+    meas_record_item_c meas_record_item;
+    meas_record_item.set_integer() = ue_metrics.cqi_stats.get_nof_observations() > 0
+                                         ? static_cast<uint64_t>(std::round(ue_metrics.cqi_stats.get_mean()))
+                                         : 0;
+    items.push_back(meas_record_item);
+    meas_collected = true;
+  } else {
+    for (auto& ue : ues) {
+      gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
+      uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+      meas_record_item_c  meas_record_item;
+      if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
+        meas_record_item.set_integer() = last_ue_metrics[ue_idx].cqi_stats.get_nof_observations() > 0
+                                             ? static_cast<uint64_t>(std::round(last_ue_metrics[ue_idx].cqi_stats.get_mean()))
+                                             : 0;
+      } else {
+        meas_record_item.set_no_value();
+      }
+      items.push_back(meas_record_item);
+      meas_collected = true;
+    }
+  }
 
   return meas_collected;
 }
@@ -363,14 +388,37 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrp(const asn1::e2sm::label_info_list_
 {
   bool meas_collected = false;
   if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    if (ues.empty()) {
+      return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    }
+    for (size_t i = 0; i < ues.size(); ++i) {
+      meas_record_item_c meas_record_item;
+      meas_record_item.set_no_value();
+      items.push_back(meas_record_item);
+    }
+    return true;
   }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
 
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
-  items.push_back(meas_record_item);
-  meas_collected = true;
+  if (ues.empty()) {
+    scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
+    meas_record_item_c meas_record_item;
+    meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
+    items.push_back(meas_record_item);
+    meas_collected = true;
+  } else {
+    for (auto& ue : ues) {
+      gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
+      uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+      meas_record_item_c  meas_record_item;
+      if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
+        meas_record_item.set_integer() = (int)last_ue_metrics[ue_idx].pusch_snr_db;
+      } else {
+        meas_record_item.set_no_value();
+      }
+      items.push_back(meas_record_item);
+      meas_collected = true;
+    }
+  }
 
   return meas_collected;
 }
@@ -382,14 +430,37 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrq(const asn1::e2sm::label_info_list_
 {
   bool meas_collected = false;
   if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    if (ues.empty()) {
+      return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
+    }
+    for (size_t i = 0; i < ues.size(); ++i) {
+      meas_record_item_c meas_record_item;
+      meas_record_item.set_no_value();
+      items.push_back(meas_record_item);
+    }
+    return true;
   }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
 
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
-  items.push_back(meas_record_item);
-  meas_collected = true;
+  if (ues.empty()) {
+    scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
+    meas_record_item_c meas_record_item;
+    meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
+    items.push_back(meas_record_item);
+    meas_collected = true;
+  } else {
+    for (auto& ue : ues) {
+      gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
+      uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+      meas_record_item_c  meas_record_item;
+      if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
+        meas_record_item.set_integer() = (int)last_ue_metrics[ue_idx].pusch_snr_db;
+      } else {
+        meas_record_item.set_no_value();
+      }
+      items.push_back(meas_record_item);
+      meas_collected = true;
+    }
+  }
 
   return meas_collected;
 }
