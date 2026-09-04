@@ -109,6 +109,8 @@ struct scheduler_ue_metrics {
   sample_statistics<float> pusch_ta_stats;
   sample_statistics<float> pucch_ta_stats;
   sample_statistics<float> srs_ta_stats;
+  /// Accumulated Time advance in nanoseconds.
+  std::optional<double> ta_accumulated_ns;
   /// CQI statistics over the metrics report interval.
   sample_statistics<unsigned> cqi_stats;
   /// DL RI statistics over the metrics report interval.

@@ -21,12 +21,13 @@
  */
 
 #pragma once
-
 #include "logical_channel_system.h"
 #include "srsran/ran/slot_point.h"
 #include "srsran/ran/time_alignment_config.h"
 #include "srsran/scheduler/config/scheduler_expert_config.h"
 #include "srsran/srslog/srslog.h"
+#include <map>
+#include <mutex>
 
 namespace srsran {
 
@@ -40,6 +41,16 @@ public:
                       ue_logical_channel_repository*     dl_lc_ch_mgr_);
 
   void update_tags(span<const time_alignment_group::id_t> tag_ids);
+
+  // Set the RNTI associated with the UE and initialize the TA accumulator.
+  void set_rnti(rnti_t rnti_val);
+
+  /// RAR plus scheduled primary-TAG corrections, in Tc units (not UE-acknowledged timing).
+  /// An unknown initial RAR is unavailable; negative adjustments saturate a known value at zero as in the UE.
+  std::optional<int64_t> get_n_ta_accumulated() const;
+
+  // Register the initial Timing Advance from the RACH procedure.
+  static void register_initial_ta(rnti_t tc_rnti, uint32_t ta_cmd);
 
   /// \brief Handles Timing Advance adaptation related tasks at slot indication.
   void slot_indication(slot_point current_sl);
@@ -80,6 +91,7 @@ private:
 
   /// Subcarrier spacing of UL BWP for which Timing Advance Command is applicable.
   const subcarrier_spacing ul_scs;
+  const time_alignment_group::id_t primary_tag;
   /// DL logical channel manager to push Timing Advance Command to UE.
   ue_logical_channel_repository* dl_lc_ch_mgr = nullptr;
   /// TA control config parameters.
@@ -96,6 +108,14 @@ private:
   std::vector<tag_measurement> n_ta_reports;
   /// State of the Timing Advance manager.
   state_t state;
+
+  // RNTI associated with the UE context.
+  rnti_t rnti = rnti_t::INVALID_RNTI;
+  std::optional<int64_t> initial_n_ta;
+  int64_t last_logged_delta_steps = 0;
+  // Static map storing the initial Timing Advance commands from the RACH procedure keyed by RNTI.
+  static std::map<rnti_t, uint32_t> initial_ta_map;
+  static std::mutex initial_ta_mutex;
 };
 
 } // namespace srsran

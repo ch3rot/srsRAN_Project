@@ -47,6 +47,9 @@ cell_scheduler::cell_scheduler(const scheduler_expert_config&                  s
   uci_alloc(pucch_alloc),
   pg_sch(sched_cfg, cell_cfg, pdcch_sch, msg)
 {
+  // Associate the UE scheduler with the metrics handler.
+  metrics_handler.set_ue_scheduler(&ue_sched_);
+
   // Register new cell in the UE scheduler.
   ue_sched = ue_sched_.add_cell(ue_cell_scheduler_creation_request{
       msg.cell_index, &pdcch_sch, &pucch_alloc, &uci_alloc, &res_grid, &metrics, &event_logger});

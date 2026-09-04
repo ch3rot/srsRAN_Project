@@ -21,6 +21,8 @@
  */
 
 #include "scheduler_metrics_handler.h"
+#include "srsran/ran/phy_time_unit.h"
+#include "../ue_scheduling/ue_scheduler.h"
 #include "../config/cell_configuration.h"
 #include "srsran/ran/resource_allocation/rb_bitmap.h"
 #include "srsran/ran/slot_point.h"
@@ -406,6 +408,14 @@ void cell_metrics_handler::report_metrics()
 
   const std::chrono::milliseconds report_period{data.nof_slots / last_slot_tx.nof_slots_per_subframe()};
   for (ue_metric_context& ue : ues) {
+    // Get the accumulated Timing Advance from the UE scheduler context.
+    std::optional<int64_t> ta_accum = ue_sched != nullptr ? ue_sched->get_ue_ta_accumulated(ue.ue_index) : std::nullopt;
+    if (ta_accum.has_value()) {
+      // Convert the exact NR reference time unit Tc to nanoseconds.
+      ue.data.ta_accumulated_ns = phy_time_unit::from_units_of_Tc(ta_accum.value()).to_seconds() * 1e9;
+    } else {
+      ue.data.ta_accumulated_ns.reset();
+    }
     // Compute statistics of the UE metrics and push the result to the report.
     next_report->ue_metrics.push_back(ue.compute_report(report_period, nof_slots_per_sf));
   }
@@ -652,6 +662,7 @@ cell_metrics_handler::ue_metric_context::compute_report(std::chrono::millisecond
   ret.pusch_ta_stats                 = data.pusch_ta;
   ret.pucch_ta_stats                 = data.pucch_ta;
   ret.srs_ta_stats                   = data.srs_ta;
+  ret.ta_accumulated_ns              = data.ta_accumulated_ns;
   ret.last_phr                       = last_phr;
   ret.max_pdsch_distance_ms          = convert_slots_to_ms(data.max_pdsch_distance_slots);
   ret.max_pusch_distance_ms          = convert_slots_to_ms(data.max_pusch_distance_slots);

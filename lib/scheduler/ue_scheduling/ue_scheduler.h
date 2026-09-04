@@ -21,11 +21,13 @@
  */
 
 #pragma once
+#include <optional>
 
 #include "../pucch_scheduling/pucch_allocator.h"
 #include "../uci_scheduling/uci_allocator.h"
 #include "srsran/scheduler/scheduler_configurator.h"
 #include "srsran/scheduler/scheduler_positioning_handler.h"
+#include "srsran/scheduler/scheduler_slot_handler.h"
 
 namespace srsran {
 
@@ -110,6 +112,9 @@ public:
   using unique_cell_ptr = std::unique_ptr<ue_cell_scheduler, cell_deleter>;
 
   virtual ~ue_scheduler() = default;
+
+  /// Get the accumulated Timing Advance in Ts units for a given UE.
+  virtual std::optional<int64_t> get_ue_ta_accumulated(du_ue_index_t ue_index) const = 0;
 
   /// Creates a new UE cell scheduler instance in the UE scheduler and returns a RAII handler for it.
   unique_cell_ptr add_cell(const ue_cell_scheduler_creation_request& params)

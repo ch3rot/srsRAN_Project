@@ -21,15 +21,96 @@
  */
 
 #include "ta_manager.h"
+#include "srsran/ran/phy_time_unit.h"
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <numeric>
 
 using namespace srsran;
+
+std::map<rnti_t, uint32_t> ta_manager::initial_ta_map;
+std::mutex ta_manager::initial_ta_mutex;
+
+// Opt-in diagnostic output. No synchronous file I/O in normal operation.
+static void log_ta_event(rnti_t rnti, const char* event, int command, int64_t delta_tc,
+                         std::optional<int64_t> accumulated_tc)
+{
+  const char* path = std::getenv("SRSRAN_TA_EVENTS_FILE");
+  if (path == nullptr || path[0] == '\0') {
+    return;
+  }
+  static std::mutex csv_mutex;
+  std::lock_guard<std::mutex> lock(csv_mutex);
+  std::ofstream csv(path, std::ios::app);
+  if (!csv.is_open()) {
+    return;
+  }
+  if (csv.tellp() == 0) {
+    csv << "timestamp_utc,rnti,event_type,ta_cmd,delta_tc,accumulated_ns\n";
+  }
+  const auto now = std::chrono::system_clock::now();
+  const auto seconds = std::chrono::system_clock::to_time_t(now);
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+  struct tm utc;
+  gmtime_r(&seconds, &utc);
+  csv << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.' << std::setfill('0') << std::setw(3) << ms << "Z,"
+      << "0x" << std::hex << to_value(rnti) << std::dec << ',' << event << ',';
+  if (command >= 0) {
+    csv << command;
+  }
+  csv << ',' << delta_tc << ',';
+  if (accumulated_tc.has_value()) {
+    csv << std::llround(phy_time_unit::from_units_of_Tc(*accumulated_tc).to_seconds() * 1e9);
+  }
+  csv << '\n';
+}
+
+void ta_manager::register_initial_ta(rnti_t tc_rnti, uint32_t ta_cmd)
+{
+  std::lock_guard<std::mutex> lock(initial_ta_mutex);
+  initial_ta_map[tc_rnti] = ta_cmd;
+  log_ta_event(tc_rnti, "RAR_REGISTER", ta_cmd, 0, std::nullopt);
+}
+
+void ta_manager::set_rnti(rnti_t rnti_val)
+{
+  rnti = rnti_val;
+  std::lock_guard<std::mutex> lock(initial_ta_mutex);
+  const auto it = initial_ta_map.find(rnti);
+  if (it != initial_ta_map.end()) {
+    initial_n_ta = phy_time_unit::from_timing_advance(it->second, ul_scs).to_Tc();
+    log_ta_event(rnti, "RAR_INITIAL", it->second, *initial_n_ta, initial_n_ta);
+    logger.info("TA initialized: rnti={} command={} initial_tc={}", rnti, it->second, *initial_n_ta);
+    initial_ta_map.erase(it);
+  } else {
+    initial_n_ta.reset();
+    log_ta_event(rnti, "RAR_UNKNOWN", -1, 0, std::nullopt);
+    logger.info("TA unavailable: rnti={} has no recorded initial RAR", rnti);
+  }
+}
+
+std::optional<int64_t> ta_manager::get_n_ta_accumulated() const
+{
+  if (!initial_n_ta.has_value() || dl_lc_ch_mgr == nullptr || !dl_lc_ch_mgr->valid()) {
+    return std::nullopt;
+  }
+  const int64_t step_tc = phy_time_unit::from_timing_advance(1U, ul_scs).to_Tc();
+  const int64_t reconstructed = *initial_n_ta + dl_lc_ch_mgr->get_scheduled_ta_delta(primary_tag) * step_tc;
+  // The UE implementation saturates N_TA at zero when a negative MAC-CE
+  // adjustment exceeds the current advance. Mirror that state transition so
+  // a valid zero is not confused with an unavailable initial RAR.
+  return std::max<int64_t>(0, reconstructed);
+}
 
 ta_manager::ta_manager(const scheduler_ta_control_config& ta_cfg_,
                        subcarrier_spacing                 ul_scs_,
                        time_alignment_group::id_t         pcell_tag_id,
                        ue_logical_channel_repository*     dl_lc_ch_mgr_) :
   ul_scs(ul_scs_),
+  primary_tag(pcell_tag_id),
   dl_lc_ch_mgr(dl_lc_ch_mgr_),
   ta_cfg(ta_cfg_),
   logger(srslog::fetch_basic_logger("SCHED")),
@@ -73,6 +154,15 @@ void ta_manager::update_tags(span<const time_alignment_group::id_t> tag_ids)
 
 void ta_manager::slot_indication(slot_point current_sl)
 {
+  if (dl_lc_ch_mgr != nullptr && dl_lc_ch_mgr->valid()) {
+    const int64_t delta_steps = dl_lc_ch_mgr->get_scheduled_ta_delta(primary_tag);
+    if (delta_steps != last_logged_delta_steps) {
+      const int64_t step_tc = phy_time_unit::from_timing_advance(1U, ul_scs).to_Tc();
+      log_ta_event(rnti, "SCHEDULED_DELTA", -1, (delta_steps - last_logged_delta_steps) * step_tc,
+                   get_n_ta_accumulated());
+      last_logged_delta_steps = delta_steps;
+    }
+  }
   if (state == state_t::disabled) {
     return;
   }

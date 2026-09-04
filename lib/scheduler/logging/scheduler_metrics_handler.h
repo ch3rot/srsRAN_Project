@@ -39,6 +39,7 @@ namespace srsran {
 class cell_configuration;
 struct rach_indication_message;
 struct sched_result;
+class ue_scheduler;
 
 ///\brief Handler of scheduler slot metrics for a given cell.
 class cell_metrics_handler final : public sched_metrics_ue_configurator
@@ -100,6 +101,8 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
       sample_statistics<float> pucch_ta;
       /// SRS TA statistics over the metrics report interval, in seconds.
       sample_statistics<float> srs_ta;
+      /// Accumulated TA in nanoseconds.
+      std::optional<double> ta_accumulated_ns;
       /// CQI statistics over the metrics report interval.
       sample_statistics<unsigned> cqi;
       /// DL RI statistics over the metrics report interval.
@@ -172,6 +175,7 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
 
   scheduler_cell_metrics_notifier& notifier;
   const cell_configuration&        cell_cfg;
+  ue_scheduler*                    ue_sched = nullptr;
 
   // Derived values.
   const unsigned nof_slots_per_sf;
@@ -194,6 +198,9 @@ public:
       const cell_configuration&                                                      cell_cfg_,
       const std::optional<sched_cell_configuration_request_message::metrics_config>& metrics_cfg);
   ~cell_metrics_handler() override;
+
+  // Associate the UE scheduler reference.
+  void set_ue_scheduler(ue_scheduler* ue_sched_ptr) { ue_sched = ue_sched_ptr; }
 
   /// \brief Register creation of a UE.
   void handle_ue_creation(du_ue_index_t ue_index, rnti_t rnti, pci_t pcell_pci) override;

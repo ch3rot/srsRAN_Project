@@ -142,6 +142,13 @@ public:
   const ue_logical_channel_repository& logical_channels() const { return lc_ch_mgr; }
   ue_logical_channel_repository&       logical_channels() { return lc_ch_mgr; }
 
+  // Get the reconstructed primary-TAG Timing Advance in Tc units.
+  std::optional<int64_t> get_ta_accumulated() const { return ta_mgr.get_n_ta_accumulated(); }
+
+  // Get reference to the Timing Advance manager.
+  ta_manager&       get_ta_mgr() { return ta_mgr; }
+  const ta_manager& get_ta_mgr() const { return ta_mgr; }
+
 private:
   /// Update UE configuration.
   void set_config(const ue_configuration& new_cfg, std::optional<slot_point> msg3_rx_slot = std::nullopt);

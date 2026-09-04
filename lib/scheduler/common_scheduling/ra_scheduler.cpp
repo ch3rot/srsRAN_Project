@@ -21,6 +21,7 @@
  */
 
 #include "ra_scheduler.h"
+#include "../ue_context/ta_manager.h"
 #include "../logging/scheduler_event_logger.h"
 #include "../logging/scheduler_metrics_handler.h"
 #include "../pdcch_scheduling/pdcch_resource_allocator_impl.h"
@@ -319,6 +320,9 @@ void ra_scheduler::handle_rach_indication_impl(const rach_indication_message& ms
         logger.warning("PRACH ignored, as the allocated TC-RNTI={} is already under use", prach_preamble.tc_rnti);
         continue;
       }
+
+      // Register the initial Timing Advance command in the TA manager static map.
+      ta_manager::register_initial_ta(prach_preamble.tc_rnti, prach_preamble.time_advance.to_Ta(get_ul_bwp_cfg().scs));
 
       // Store TC-RNTI of the preamble.
       rar_req->tc_rntis.emplace_back(prach_preamble.tc_rnti);

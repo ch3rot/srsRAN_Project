@@ -45,6 +45,8 @@ class ue_scheduler_impl final : public ue_scheduler
 public:
   explicit ue_scheduler_impl(const scheduler_ue_expert_config& expert_cfg_);
 
+  std::optional<int64_t> get_ue_ta_accumulated(du_ue_index_t ue_index) const override;
+
 private:
   ue_cell_scheduler* do_add_cell(const ue_cell_scheduler_creation_request& params) override;
 

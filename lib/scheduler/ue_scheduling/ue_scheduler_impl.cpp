@@ -285,3 +285,11 @@ ue_scheduler_impl::cell_context::~cell_context()
 {
   parent.ue_db.rem_cell(ue_cell_db.cell_index());
 }
+
+std::optional<int64_t> ue_scheduler_impl::get_ue_ta_accumulated(du_ue_index_t ue_index) const
+{
+  if (ue_db.contains(ue_index)) {
+    return ue_db[ue_index].get_ta_accumulated();
+  }
+  return std::nullopt;
+}

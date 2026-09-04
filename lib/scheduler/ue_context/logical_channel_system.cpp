@@ -852,6 +852,12 @@ unsigned logical_channel_system::allocate_mac_ce(soa::row_id ue_rid, dl_msg_lc_i
   subpdu.sched_bytes = ce_size;
   subpdu.ce_payload  = ce_node.info.ce_payload;
 
+  if (lcid == lcid_dl_sch_t::TA_CMD) {
+    const auto& ta = std::get<ta_cmd_ce_payload>(subpdu.ce_payload);
+    srsran_assert(ta.tag_id.value() < MAX_NOF_TIME_ALIGNMENT_GROUPS, "Invalid TAG identifier");
+    u.at<ue_context>().scheduled_ta_delta[ta.tag_id.value()] += static_cast<int64_t>(ta.ta_cmd) - 31;
+  }
+
   // Pop MAC CE.
   ue_ch_ctx.pending_ces = ce_node.next_ue_ce;
   // Update sum of pending CE bytes.

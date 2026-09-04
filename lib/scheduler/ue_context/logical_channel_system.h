@@ -28,8 +28,10 @@
 #include "srsran/adt/static_flat_map.h"
 #include "srsran/mac/mac_pdu_format.h"
 #include "srsran/ran/logical_channel/lcid_dl_sch.h"
+#include "srsran/ran/time_alignment_config.h"
 #include "srsran/scheduler/result/pdsch_info.h"
 #include "srsran/support/math/moving_averager.h"
+#include <array>
 
 namespace srsran {
 
@@ -178,6 +180,9 @@ private:
     bool pending_con_res_id{false};
     /// Cached sum of pending CE bytes for this UE, excluding CON RES CE.
     uint32_t pending_ce_bytes{0};
+    /// Sum of (TA command - 31) for CEs selected into new transport blocks, per TAG.
+    /// Pending/replaced CEs and HARQ retransmissions must not increment this counter.
+    std::array<int64_t, MAX_NOF_TIME_ALIGNMENT_GROUPS> scheduled_ta_delta{};
     /// Mapping of RAN slice ID to the pending bytes of that slice, excluding any CE.
     static_flat_map<ran_slice_id_t, unsigned, MAX_RAN_SLICES_PER_UE> pending_bytes_per_slice;
   };
@@ -374,6 +379,12 @@ public:
   }
 
   bool valid() const { return parent != nullptr; }
+
+  int64_t get_scheduled_ta_delta(time_alignment_group::id_t tag_id) const
+  {
+    srsran_assert(tag_id.value() < MAX_NOF_TIME_ALIGNMENT_GROUPS, "Invalid TAG identifier");
+    return get_ue_row().at<ue_context>().scheduled_ta_delta[tag_id.value()];
+  }
 
   /// Current list of of logical channel configurations for the given UE.
   const logical_channel_config_list& cfg() const { return *get_ue_row().at<ue_config_context>().channel_configs; }

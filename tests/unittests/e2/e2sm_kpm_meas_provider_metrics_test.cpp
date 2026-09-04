@@ -101,6 +101,7 @@ static scheduler_cell_metrics generate_non_zero_sched_metrics()
   ue_metrics.tot_pusch_prbs_used = 1200;
   ue_metrics.avg_crc_delay_ms    = 100;
   ue_metrics.pusch_snr_db        = 10;
+  ue_metrics.ta_accumulated_ns   = 2000.0;
   for (auto i = 0; i < 10; i++) {
     ue_metrics.cqi_stats.update(i);
     ue_metrics.ta_stats.update(2e-6f * (i + 1));
@@ -196,7 +197,8 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_return_e2_level_metric_with
 {
   // metrics that return no_value when no measurements are present. Specifically, they should not return 0
   std::vector<std::string> no_value_metrics = {
-      "DRB.AirIfDelayUl", "DRB.RlcSduDelayDl", "DRB.RlcDelayUl", "DRB.RlcPacketDropRateDl", "DRB.RlcSduDelayDl"};
+      "DRB.AirIfDelayUl", "DRB.RlcSduDelayDl", "DRB.RlcDelayUl", "DRB.RlcPacketDropRateDl", "DRB.RlcSduDelayDl",
+      "MNC.UE-TimingAdvance"};
 
   // E2-NODE-LEVEL metrics have to be always returned, even if 0 or NAN
   e2sm_kpm_metric_level_enum       metric_level = E2_NODE_LEVEL;
@@ -320,4 +322,61 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_return_e2_level_metric_with
         break;
     }
   }
+}
+
+TEST_F(e2sm_kpm_meas_provider_metrics_test, timing_advance_keeps_sparse_ue_ids_zero_and_missing_values_distinct)
+{
+  scheduler_cell_metrics report;
+  for (const auto index : {42U, 2U, 7U}) {
+    scheduler_ue_metrics ue;
+    ue.ue_index = to_du_ue_index(index);
+    // Deliberately different residual, so the test also detects the wrong metric source.
+    ue.ta_stats.update(0.000123f);
+    ue.ta_accumulated_ns = index == 42U ? 0.0 : (index == 2U ? 10416.666667 : 20833.333333);
+    report.ue_metrics.push_back(ue);
+  }
+  metrics->report_metrics(report);
+  meas_type_c type;
+  type.set_meas_name().from_string("MNC.UE-TimingAdvance");
+  label_info_list_l labels;
+  label_info_item_s label;
+  label.meas_label.no_label_present = true;
+  label.meas_label.no_label = meas_label_s::no_label_e_::true_value;
+  labels.push_back(label);
+  std::vector<ue_id_c> ues;
+  for (const auto index : {2U, 42U, 7U, 99U}) {
+    ue_id_c ue;
+    ue.set_gnb_du_ue_id().gnb_cu_ue_f1ap_id = index;
+    ues.push_back(ue);
+  }
+  std::vector<meas_record_item_c> records;
+  ASSERT_TRUE(du_meas_provider->get_meas_data(type, labels, ues, {}, records));
+  ASSERT_EQ(records.size(), 4U);
+  for (unsigned i = 0; i < 3; ++i) {
+    ASSERT_EQ(records[i].type(), meas_record_item_c::types::integer);
+  }
+  EXPECT_EQ(records[0].integer(), 10417U);
+  EXPECT_EQ(records[1].integer(), 0U);
+  EXPECT_EQ(records[2].integer(), 20833U);
+  EXPECT_EQ(records[3].type(), meas_record_item_c::types::no_value);
+
+  // Cell-level mean includes a valid zero, unlike an unavailable measurement.
+  records.clear();
+  ASSERT_TRUE(du_meas_provider->get_meas_data(type, labels, {}, {}, records));
+  ASSERT_EQ(records.size(), 1U);
+  ASSERT_EQ(records[0].type(), meas_record_item_c::types::integer);
+  EXPECT_EQ(records[0].integer(), 10417U);
+
+  // Removing an entry must not shift the remaining values to another UE.
+  report.ue_metrics.erase(report.ue_metrics.begin() + 1);
+  report.ue_metrics.back().ta_accumulated_ns.reset();
+  metrics->report_metrics(report);
+  records.clear();
+  ASSERT_TRUE(du_meas_provider->get_meas_data(type, labels, ues, {}, records));
+  ASSERT_EQ(records.size(), 4U);
+  EXPECT_EQ(records[0].type(), meas_record_item_c::types::no_value);
+  ASSERT_EQ(records[1].type(), meas_record_item_c::types::integer);
+  EXPECT_EQ(records[1].integer(), 0U);
+  EXPECT_EQ(records[2].type(), meas_record_item_c::types::no_value);
+  EXPECT_EQ(records[3].type(), meas_record_item_c::types::no_value);
 }

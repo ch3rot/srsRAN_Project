@@ -21,6 +21,8 @@
  */
 
 #include "e2sm_kpm_du_meas_provider_impl.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace asn1::e2ap;
 using namespace asn1::e2sm;
@@ -402,7 +404,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrp(const asn1::e2sm::label_info_list_
   if (ues.empty()) {
     scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
+    int rsrp_index = 0;
+    if (!std::isnan(ue_metrics.pusch_rsrp_db) && !std::isinf(ue_metrics.pusch_rsrp_db)) {
+      rsrp_index = std::clamp((int)std::round(ue_metrics.pusch_rsrp_db + 140.0f), 0, 255);
+    }
+    meas_record_item.set_integer() = rsrp_index;
     items.push_back(meas_record_item);
     meas_collected = true;
   } else {
@@ -411,7 +417,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrp(const asn1::e2sm::label_info_list_
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
       meas_record_item_c  meas_record_item;
       if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-        meas_record_item.set_integer() = (int)last_ue_metrics[ue_idx].pusch_snr_db;
+        int rsrp_index = 0;
+        if (!std::isnan(last_ue_metrics[ue_idx].pusch_rsrp_db) && !std::isinf(last_ue_metrics[ue_idx].pusch_rsrp_db)) {
+          rsrp_index = std::clamp((int)std::round(last_ue_metrics[ue_idx].pusch_rsrp_db + 140.0f), 0, 255);
+        }
+        meas_record_item.set_integer() = rsrp_index;
       } else {
         meas_record_item.set_no_value();
       }
@@ -444,7 +454,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrq(const asn1::e2sm::label_info_list_
   if (ues.empty()) {
     scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
+    int snr_index = 0;
+    if (!std::isnan(ue_metrics.pusch_snr_db) && !std::isinf(ue_metrics.pusch_snr_db)) {
+      snr_index = std::clamp((int)std::round(2.0f * ue_metrics.pusch_snr_db + 46.0f), 0, 127);
+    }
+    meas_record_item.set_integer() = snr_index;
     items.push_back(meas_record_item);
     meas_collected = true;
   } else {
@@ -453,7 +467,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_rsrq(const asn1::e2sm::label_info_list_
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
       meas_record_item_c  meas_record_item;
       if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-        meas_record_item.set_integer() = (int)last_ue_metrics[ue_idx].pusch_snr_db;
+        int snr_index = 0;
+        if (!std::isnan(last_ue_metrics[ue_idx].pusch_snr_db) && !std::isinf(last_ue_metrics[ue_idx].pusch_snr_db)) {
+          snr_index = std::clamp((int)std::round(2.0f * last_ue_metrics[ue_idx].pusch_snr_db + 46.0f), 0, 127);
+        }
+        meas_record_item.set_integer() = snr_index;
       } else {
         meas_record_item.set_no_value();
       }
@@ -1281,56 +1299,52 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm
   return meas_collected;
 }
 
-bool e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance(const asn1::e2sm::label_info_list_l          label_info_list,
-                                                           const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                           const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
-                                                           std::vector<asn1::e2sm::meas_record_item_c>& items)
+bool e2sm_kpm_du_meas_provider_impl::get_ue_timing_advance(const asn1::e2sm::label_info_list_l     label_info_list,
+                                                       const std::vector<asn1::e2sm::ue_id_c>& ues,
+                                                       const std::optional<asn1::e2sm::cgi_c> cell_global_id,
+                                                       std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
-  bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::real);
-  }
-  if ((label_info_list.size() > 1 or
-       (label_info_list.size() == 1 and not label_info_list[0].meas_label.no_label_present))) {
+  if ((label_info_list.size() > 1) ||
+      (label_info_list.size() == 1 && !label_info_list[0].meas_label.no_label_present)) {
     logger.debug("Metric: MNC.UE-TimingAdvance supports only NO_LABEL label.");
-    return meas_collected;
+    return false;
   }
+  const auto valid_ta = [](const std::optional<double>& ta) {
+    return ta.has_value() && std::isfinite(*ta) && *ta >= 0.0;
+  };
 
   if (ues.empty()) {
-    float sum_ta = 0.0f;
-    int count = 0;
-    for (const auto& ue_metric : last_ue_metrics) {
-      if (ue_metric.ta_stats.get_nof_observations() > 0) {
-        sum_ta += ue_metric.ta_stats.get_mean();
-        count++;
+    double sum = 0.0;
+    unsigned count = 0;
+    for (const auto& metric : last_ue_metrics) {
+      if (valid_ta(metric.ta_accumulated_ns)) {
+        sum += *metric.ta_accumulated_ns;
+        ++count;
       }
     }
-    meas_record_item_c meas_record_item;
+    meas_record_item_c record;
     if (count > 0) {
-      meas_record_item.set_real().value = (sum_ta / count) * 1e6;
+      record.set_integer() = static_cast<uint64_t>(std::round(sum / count));
     } else {
-      meas_record_item.set_no_value();
+      record.set_no_value();
     }
-    items.push_back(meas_record_item);
-    meas_collected = true;
+    items.push_back(record);
+    return true;
   }
 
-  for (auto& ue : ues) {
-    gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
-    uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-    meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      if (last_ue_metrics[ue_idx].ta_stats.get_nof_observations() > 0) {
-        meas_record_item.set_real().value = last_ue_metrics[ue_idx].ta_stats.get_mean() * 1e6;
-      } else {
-        meas_record_item.set_no_value();
-      }
+  for (const auto& ue : ues) {
+    const auto f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
+    const auto ue_idx = f1ap_ue_id_provider.get_ue_index(f1ap_id);
+    const auto metric = std::find_if(last_ue_metrics.begin(), last_ue_metrics.end(),
+                                    [ue_idx](const auto& entry) { return entry.ue_index == ue_idx; });
+    meas_record_item_c record;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && metric != last_ue_metrics.end() &&
+        valid_ta(metric->ta_accumulated_ns)) {
+      record.set_integer() = static_cast<uint64_t>(std::round(*metric->ta_accumulated_ns));
     } else {
-      meas_record_item.set_no_value();
+      record.set_no_value();
     }
-    items.push_back(meas_record_item);
-    meas_collected = true;
+    items.push_back(record);
   }
-
-  return meas_collected;
+  return true;
 }

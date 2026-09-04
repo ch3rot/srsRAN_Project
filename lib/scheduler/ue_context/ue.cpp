@@ -45,6 +45,9 @@ ue::ue(const ue_creation_command& cmd) :
       cmd.ul_ccch_slot_rx,
       logger)
 {
+  // Set the UE RNTI on the TA manager to link initial TA command.
+  ta_mgr.set_rnti(crnti);
+
   // Apply configuration.
   set_config(cmd.cfg, cmd.ul_ccch_slot_rx);
 

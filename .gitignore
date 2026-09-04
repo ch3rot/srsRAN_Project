@@ -1,0 +1,7 @@
+# Local CMake build trees and generated artifacts
+/build*/
+
+# Editor and Python caches
+__pycache__/
+*.py[cod]
+.vscode/
